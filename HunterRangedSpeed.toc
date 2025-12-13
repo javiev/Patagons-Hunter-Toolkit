@@ -1,0 +1,8 @@
+## Interface: 20505
+## Title: Hunter Ranged Speed
+## Notes: Displays ranged weapon attack speed for hunters
+## Author: Author: javiev/Patagón - Nightslayer
+## Version: 0.1.0
+## SavedVariables: HunterRangedSpeedDB
+
+HunterRangedSpeed.lua

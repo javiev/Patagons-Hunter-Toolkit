@@ -56,14 +56,6 @@ Type `/hrs` to open the configuration menu.
 - Drag the frame to move it (unlock first if locked)
 - Updates 10 times per second
 
-## Known Limitations
-
-- 
-
-## Roadmap
-
-This addon is in early development. More features coming soon.
-
 ## Contributing
 
 Feedback and contributions are welcome! This is a work in progress.

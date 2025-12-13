@@ -22,6 +22,9 @@ Type `/hrs` to open the configuration menu.
 - Transparent background option
 - Lock position to prevent accidental movement
 - Saves your settings between sessions
+- **Debug mode** - Track haste buffs and speed changes
+- **Intelligent buff tracking** - Monitors relevant haste buffs (Bloodlust, Rapid Fire, Drums, trinket procs, etc.)
+- **Optimized performance** - Efficient event-based updates
 
 ## Configuration
 
@@ -36,6 +39,8 @@ Type `/hrs` to open the configuration menu.
 **Transparent background** - Make the background fully transparent
 
 **Number Size** - Adjust number size from 16 to 40
+
+**Debug mode** - Enable debug messages to track buff changes and speed updates
 
 **Reset to Defaults** - Restore original settings
 
@@ -54,15 +59,25 @@ Type `/hrs` to open the configuration menu.
 - Only works on hunters
 - Shows "--" when no ranged weapon is equipped
 - Drag the frame to move it (unlock first if locked)
-- Updates 10 times per second
+- Updates are event-based (equipment changes, buff gains/losses) with a 0.5s fallback timer
+- Debug mode shows detailed information about buff changes and speed updates
 
-## Known Limitations
+## Tracked Haste Buffs
 
-- 
+When debug mode is enabled, the addon tracks and reports the following haste buffs:
 
-## Roadmap
-
-This addon is in early development. More features coming soon.
+| Spell ID | Buff Name | Category             |
+|----------|-----------|----------------------|
+| 3045 | Rapid Fire | Hunter Ability       |
+| 6150 | Quick Shots | Hunter Ability       |
+| 20554 | Berserking | Racial (Troll)       |
+| 2825 | Bloodlust | Raid Buff (Horde)    |
+| 32182 | Heroism | Raid Buff (Alliance) |
+| 35476 | Drums of Battle | Leatherworking       |
+| 351355 | Greater Drums of Battle | Leatherworking       |
+| 33807 | Abacus of Violent Odds | Trinket Proc         |
+| 34775 | Dragonspine Trophy | Trinket Proc         |
+| 28507 | Haste Potion | Consumable           |
 
 ## Contributing
 

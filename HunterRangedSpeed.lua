@@ -6,8 +6,10 @@
 local addonName = "HunterRangedSpeed"
 local frame = nil
 local configFrame = nil
-local updateInterval = 0.1
+local updateInterval = 0.5
 local timeSinceLastUpdate = 0
+local cachedSpeed = 0
+local activeBuffs = {}
 
 -- Default configuration values
 local defaults = {
@@ -18,6 +20,7 @@ local defaults = {
     transparentBg = false,
     fontSize = 18,
     position = nil,
+    debug = false,
 }
 
 -- Localization strings
@@ -38,7 +41,77 @@ local L = {
     CONFIG_RESET = "Reset to Defaults",
     CONFIG_CLOSE = "Close",
     CONFIG_OPACITY = "Opacity",
+    CONFIG_DEBUG = "Debug mode (shows addon messages)",
 }
+
+-- Debug utility function
+-- @param message string The debug message to print
+local function Debug(message)
+    if HunterRangedSpeedDB and HunterRangedSpeedDB.debug then
+        print(addonName .. " [DEBUG]: " .. tostring(message))
+    end
+end
+
+-- Relevant haste/attack speed buffs to track (TBC Classic Anniversary)
+-- Using spell IDs instead of names to avoid localization issues
+local relevantBuffs = {
+    -- Hunter abilities
+    [3045] = "Rapid Fire",
+    [6150] = "Quick Shots",
+
+    -- Troll Racial
+    [20554] = "Berserking",
+
+    -- Shaman
+    [2825] = "Bloodlust",
+    [32182] = "Heroism",
+
+    -- Drums
+    [35476] = "Drums of Battle",
+    [351355] = "Greater Drums of Battle",
+
+    -- Trinket procs (haste)
+    [33807] = "Abacus of Violent Odds",
+    [34775] = "Dragonspine Trophy",
+
+    -- Consumables
+    [28507] = "Haste Potion",
+}
+
+-- Check active buffs and detect changes
+-- @return boolean True if any relevant buff changed
+local function CheckBuffs()
+    local currentBuffs = {}
+    local hasRelevantChange = false
+
+    -- Scan all player buffs
+    for i = 1, 40 do
+        local name, _, _, _, _, _, _, _, _, spellId = UnitBuff("player", i)
+        if not name then break end
+
+        -- Check if spell ID is in our relevant buffs list
+        if spellId and relevantBuffs[spellId] then
+            currentBuffs[spellId] = true
+
+            -- New buff detected
+            if not activeBuffs[spellId] then
+                Debug("Buff gained: " .. relevantBuffs[spellId] .. " (ID: " .. spellId .. ")")
+                hasRelevantChange = true
+            end
+        end
+    end
+
+    -- Detect lost buffs
+    for buffId, _ in pairs(activeBuffs) do
+        if not currentBuffs[buffId] then
+            Debug("Buff lost: " .. relevantBuffs[buffId] .. " (ID: " .. buffId .. ")")
+            hasRelevantChange = true
+        end
+    end
+
+    activeBuffs = currentBuffs
+    return hasRelevantChange
+end
 
 -- Check if the current player is a hunter
 -- @return boolean True if player is a hunter
@@ -49,19 +122,34 @@ end
 
 -- Get the player's ranged weapon attack speed
 -- @return number Attack speed in seconds, or 0 if no ranged weapon
+-- @return boolean True if speed changed from last check
 local function GetRangedSpeed()
     local speed = UnitRangedDamage("player")
-    return speed or 0
+    speed = speed or 0
+
+    local changed = (speed ~= cachedSpeed)
+    if changed then
+        Debug(string.format("Speed changed: %.2f -> %.2f", cachedSpeed, speed))
+        cachedSpeed = speed
+    end
+
+    return speed, changed
 end
 
 -- Update the display frame with current speed and settings
-local function UpdateDisplay()
+-- @param forceUpdate boolean Force update even if speed hasn't changed
+local function UpdateDisplay(forceUpdate)
     if not frame or not frame:IsShown() then
         return
     end
-    
-    local speed = GetRangedSpeed()
+
+    local speed, changed = GetRangedSpeed()
     local config = HunterRangedSpeedDB
+
+    -- Only update if speed changed or forced update
+    if not changed and not forceUpdate then
+        return
+    end
     
     local labelFont = "Fonts\\FRIZQT__.TTF"
     local labelSize = 10
@@ -156,18 +244,18 @@ local function CreateConfigFrame()
             config.textColor.r = r
             config.textColor.g = g
             config.textColor.b = b
-            UpdateDisplay()
+            UpdateDisplay(true)
         end
         ColorPickerFrame.swatchFunc = function()
             local r, g, b = ColorPickerFrame:GetColorRGB()
             config.textColor.r = r
             config.textColor.g = g
             config.textColor.b = b
-            UpdateDisplay()
+            UpdateDisplay(true)
         end
         ColorPickerFrame.opacityFunc = function()
             config.textColor.a = 1 - OpacitySliderFrame:GetValue()
-            UpdateDisplay()
+            UpdateDisplay(true)
         end
         ColorPickerFrame.hasOpacity = true
         ColorPickerFrame.opacity = 1 - config.textColor.a
@@ -199,7 +287,7 @@ local function CreateConfigFrame()
             if ColorPickerFrame.hasOpacity and OpacitySliderFrame then
                 config.bgColor.a = 1 - OpacitySliderFrame:GetValue()
             end
-            UpdateDisplay()
+            UpdateDisplay(true)
         end
         ColorPickerFrame.swatchFunc = function()
             local r, g, b = ColorPickerFrame:GetColorRGB()
@@ -209,11 +297,11 @@ local function CreateConfigFrame()
             if ColorPickerFrame.hasOpacity and OpacitySliderFrame then
                 config.bgColor.a = 1 - OpacitySliderFrame:GetValue()
             end
-            UpdateDisplay()
+            UpdateDisplay(true)
         end
         ColorPickerFrame.opacityFunc = function()
             config.bgColor.a = 1 - OpacitySliderFrame:GetValue()
-            UpdateDisplay()
+            UpdateDisplay(true)
         end
         ColorPickerFrame.hasOpacity = true
         ColorPickerFrame.opacity = 1 - config.bgColor.a
@@ -237,7 +325,7 @@ local function CreateConfigFrame()
     configFrame.showLabelCheck.text:SetText(L["CONFIG_SHOW_LABEL"])
     configFrame.showLabelCheck:SetScript("OnClick", function(self)
         HunterRangedSpeedDB.showLabel = self:GetChecked()
-        UpdateDisplay()
+        UpdateDisplay(true)
     end)
     
     -- Lock Position Checkbox
@@ -265,16 +353,31 @@ local function CreateConfigFrame()
     configFrame.transparentCheck.text:SetText(L["CONFIG_TRANSPARENT"])
     configFrame.transparentCheck:SetScript("OnClick", function(self)
         HunterRangedSpeedDB.transparentBg = self:GetChecked()
-        
+
         if HunterRangedSpeedDB.transparentBg then
             configFrame.bgColorButton:Hide()
         else
             configFrame.bgColorButton:Show()
         end
-        
-        UpdateDisplay()
+
+        UpdateDisplay(true)
     end)
-    
+
+    -- Debug Mode Checkbox
+    configFrame.debugCheck = CreateFrame("CheckButton", nil, configFrame, "UICheckButtonTemplate")
+    configFrame.debugCheck:SetPoint("TOPLEFT", 40, -235)
+    configFrame.debugCheck.text = configFrame.debugCheck:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    configFrame.debugCheck.text:SetPoint("LEFT", configFrame.debugCheck, "RIGHT", 5, 0)
+    configFrame.debugCheck.text:SetText(L["CONFIG_DEBUG"])
+    configFrame.debugCheck:SetScript("OnClick", function(self)
+        HunterRangedSpeedDB.debug = self:GetChecked()
+        if HunterRangedSpeedDB.debug then
+            Debug("Debug mode enabled")
+        else
+            print(addonName .. " [DEBUG]: Debug mode disabled")
+        end
+    end)
+
     -- Font Size Slider (16-40 range)
     configFrame.fontSizeSlider = CreateFrame("Slider", addonName .. "FontSizeSlider", configFrame, "OptionsSliderTemplate")
     configFrame.fontSizeSlider:SetPoint("TOPLEFT", 80, -275)
@@ -299,7 +402,7 @@ local function CreateConfigFrame()
         local val = math.floor(value + 0.5)
         HunterRangedSpeedDB.fontSize = val
         _G[self:GetName() .. 'Text']:SetText(L["CONFIG_FONT_SIZE"] .. ": " .. val)
-        UpdateDisplay()
+        UpdateDisplay(true)
     end)
     
     -- Reset Button
@@ -314,19 +417,22 @@ local function CreateConfigFrame()
         HunterRangedSpeedDB.locked = defaults.locked
         HunterRangedSpeedDB.transparentBg = defaults.transparentBg
         HunterRangedSpeedDB.fontSize = defaults.fontSize
-        
+        HunterRangedSpeedDB.debug = defaults.debug
+
         configFrame.showLabelCheck:SetChecked(defaults.showLabel)
         configFrame.lockCheck:SetChecked(defaults.locked)
         configFrame.transparentCheck:SetChecked(defaults.transparentBg)
         configFrame.fontSizeSlider:SetValue(defaults.fontSize)
-        
+        configFrame.debugCheck:SetChecked(defaults.debug)
+
         configFrame.bgColorButton:Show()
-        
+
         if frame then
             frame:EnableMouse(not defaults.locked)
         end
-        
-        UpdateDisplay()
+
+        UpdateDisplay(true)
+        Debug("Settings reset to defaults")
         print(addonName .. ": Settings reset to defaults")
     end)
     
@@ -347,19 +453,21 @@ local function ShowConfig()
     if not configFrame then
         CreateConfigFrame()
     end
-    
+
     configFrame.showLabelCheck:SetChecked(HunterRangedSpeedDB.showLabel)
     configFrame.lockCheck:SetChecked(HunterRangedSpeedDB.locked)
     configFrame.transparentCheck:SetChecked(HunterRangedSpeedDB.transparentBg)
+    configFrame.debugCheck:SetChecked(HunterRangedSpeedDB.debug)
     configFrame.fontSizeSlider:SetValue(HunterRangedSpeedDB.fontSize or 18)
-    
+
     if HunterRangedSpeedDB.transparentBg then
         configFrame.bgColorButton:Hide()
     else
         configFrame.bgColorButton:Show()
     end
-    
+
     configFrame:Show()
+    Debug("Config window opened")
 end
 
 -- Create the main display frame that shows ranged speed
@@ -422,7 +530,8 @@ local function CreateDisplayFrame()
         )
     end
     
-    -- Update speed display every 0.1 seconds
+    -- Update speed display periodically as fallback
+    -- Most updates are triggered by events (UNIT_AURA, PLAYER_EQUIPMENT_CHANGED)
     frame:SetScript("OnUpdate", function(self, elapsed)
         timeSinceLastUpdate = timeSinceLastUpdate + elapsed
         if timeSinceLastUpdate >= updateInterval then
@@ -454,9 +563,9 @@ end
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
-eventFrame:RegisterEvent("UNIT_INVENTORY_CHANGED")
 eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("UNIT_AURA")
 
 eventFrame:SetScript("OnEvent", function(self, event, arg1)
     if event == "ADDON_LOADED" and arg1 == addonName then
@@ -481,23 +590,38 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         if HunterRangedSpeedDB.fontSize == nil then
             HunterRangedSpeedDB.fontSize = defaults.fontSize
         end
-        
+        if HunterRangedSpeedDB.debug == nil then
+            HunterRangedSpeedDB.debug = defaults.debug
+        end
+
         if IsPlayerHunter() then
             if not frame then
                 CreateDisplayFrame()
+                Debug("Display frame created")
             end
-            
+
             print(addonName .. " " .. L["LOADED"])
         end
-        
+
     elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         if IsPlayerHunter() and frame then
+            Debug("Event: " .. event)
+            CheckBuffs()
+            UpdateDisplay(true)
+        end
+
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        if IsPlayerHunter() then
+            Debug("Equipment changed (weapon swap detected)")
             UpdateDisplay()
         end
-        
-    elseif (event == "UNIT_INVENTORY_CHANGED" and arg1 == "player") or event == "PLAYER_EQUIPMENT_CHANGED" then
-        if IsPlayerHunter() then
-            UpdateDisplay()
+
+    elseif event == "UNIT_AURA" and arg1 == "player" then
+        if IsPlayerHunter() and frame then
+            local hasBuffChange = CheckBuffs()
+            if hasBuffChange then
+                UpdateDisplay()
+            end
         end
     end
 end)
@@ -510,13 +634,22 @@ SlashCmdList["HUNTERRANGEDSPEED"] = function(msg)
         print(L["HUNTER_ONLY"])
         return
     end
-    
-    ShowConfig()
-end
 
--- Debug utility function
-local function Debug(message)
-    if HunterRangedSpeedDB and HunterRangedSpeedDB.debug then
-        print(addonName .. " [DEBUG]: " .. tostring(message))
+    -- List all active buffs with their spell IDs (debug mode only)
+    if msg == "buffs" then
+        if not HunterRangedSpeedDB.debug then
+            print(addonName .. ": This command only works with debug mode enabled. Enable it in /hrs config.")
+            return
+        end
+
+        print(addonName .. ": Current buffs:")
+        for i = 1, 40 do
+            local name, _, _, _, _, _, _, _, _, spellId = UnitBuff("player", i)
+            if not name then break end
+            print("  [" .. (spellId or "nil") .. "] " .. name)
+        end
+        return
     end
+
+    ShowConfig()
 end

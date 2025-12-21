@@ -24,6 +24,7 @@ Type `/hrs` to open the configuration menu.
 - Saves your settings between sessions
 - **Debug mode** - Track haste buffs and speed changes
 - **Intelligent buff tracking** - Monitors relevant haste buffs (Bloodlust, Rapid Fire, Drums, trinket procs, etc.)
+- **Active cooldown buffs display** - Shows active haste buffs with remaining duration
 - **Optimized performance** - Efficient event-based updates
 
 ## Configuration
@@ -33,6 +34,8 @@ Type `/hrs` to open the configuration menu.
 **Background Color** - Change background color and opacity (hidden when transparent mode is active)
 
 **Show 'Speed:' label** - Toggle the "Speed" label below the number
+
+**Show buff icons** - Toggle the display of active haste buff icons with duration timers
 
 **Lock position** - Lock the frame to prevent moving it
 
@@ -61,6 +64,7 @@ Type `/hrs` to open the configuration menu.
 - Drag the frame to move it (unlock first if locked)
 - Updates are event-based (equipment changes, buff gains/losses) with a 0.5s fallback timer
 - Debug mode shows detailed information about buff changes and speed updates
+- Active cooldown buffs are displayed with remaining duration in real-time
 
 ## Tracked Haste Buffs
 
@@ -93,11 +97,34 @@ When debug mode is enabled, the addon tracks and reports the following haste buf
   <img src="images/speedometer-color.png" alt="HUD mostrando velocidad" width="500" />
 </p>
 
+### Active Haste Buffs
+
+<p style="text-align:center;">
+  <img src="images/active-haste-buff.png" alt="HUD mostrando velocidad" width="400" />
+</p>
+
 ### Options
 
 <p style="text-align:center;">
   <img src="images/options.png" alt="Menú de configuración" width="500" />
 </p>
+
+## WoW Script API References
+
+**Show Interface version:**
+```
+/run print(select(4, GetBuildInfo()))
+```
+
+**Enable LUA errors display (in\-game window):**
+```
+/console scriptErrors 1
+```
+
+**Disable LUA errors display:**
+```
+/console scriptErrors 0
+```
 
 ## Contributing
 

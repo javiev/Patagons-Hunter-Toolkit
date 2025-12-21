@@ -1,11 +1,13 @@
 -- Hunter Ranged Speed Addon
 -- Displays ranged weapon attack speed for hunters
--- Version: 0.1.0
+-- Version: 0.2.0
 -- Author: javiev/Patagón - Nightslayer
 
 local addonName = "HunterRangedSpeed"
 local frame = nil
 local configFrame = nil
+local buffIconsFrame = nil
+local buffIcons = {}
 local updateInterval = 0.5
 local timeSinceLastUpdate = 0
 local cachedSpeed = 0
@@ -21,6 +23,10 @@ local defaults = {
     fontSize = 18,
     position = nil,
     debug = false,
+    showBuffIcons = true,
+    buffIconSize = 30,
+    buffIconsLocked = false,
+    buffIconsPosition = nil,
 }
 
 -- Localization strings
@@ -42,6 +48,9 @@ local L = {
     CONFIG_CLOSE = "Close",
     CONFIG_OPACITY = "Opacity",
     CONFIG_DEBUG = "Debug mode (shows addon messages)",
+    CONFIG_SHOW_BUFF_ICONS = "Show buff icons",
+    CONFIG_BUFF_ICON_SIZE = "Buff Icon Size",
+    CONFIG_BUFF_ICONS_LOCK = "Lock buff icons position",
 }
 
 -- Debug utility function
@@ -136,6 +145,215 @@ local function GetRangedSpeed()
     return speed, changed
 end
 
+-- Create the buff icons frame
+-- @return Frame The created buff icons frame
+local function CreateBuffIconsFrame()
+    if buffIconsFrame then
+        return buffIconsFrame
+    end
+
+    buffIconsFrame = CreateFrame("Frame", addonName .. "BuffIconsFrame", UIParent)
+    buffIconsFrame:SetSize(200, 50)
+    buffIconsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 100)
+
+    -- Enable dragging
+    buffIconsFrame:SetMovable(true)
+    buffIconsFrame:EnableMouse(not HunterRangedSpeedDB.buffIconsLocked)
+    buffIconsFrame:RegisterForDrag("LeftButton")
+    buffIconsFrame:SetScript("OnDragStart", function(self)
+        if not HunterRangedSpeedDB.buffIconsLocked then
+            self:StartMoving()
+        end
+    end)
+    buffIconsFrame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
+        HunterRangedSpeedDB.buffIconsPosition = {
+            point = point,
+            relativePoint = relativePoint,
+            xOfs = xOfs,
+            yOfs = yOfs
+        }
+    end)
+
+    -- Restore saved position
+    if HunterRangedSpeedDB.buffIconsPosition then
+        buffIconsFrame:ClearAllPoints()
+        buffIconsFrame:SetPoint(
+            HunterRangedSpeedDB.buffIconsPosition.point,
+            UIParent,
+            HunterRangedSpeedDB.buffIconsPosition.relativePoint,
+            HunterRangedSpeedDB.buffIconsPosition.xOfs,
+            HunterRangedSpeedDB.buffIconsPosition.yOfs
+        )
+    end
+
+    buffIconsFrame:Hide()
+    Debug("Buff icons frame created")
+
+    return buffIconsFrame
+end
+
+-- Update buff icons display
+local function UpdateBuffIcons()
+    if not buffIconsFrame or not HunterRangedSpeedDB.showBuffIcons then
+        if buffIconsFrame then
+            buffIconsFrame:Hide()
+        end
+        return
+    end
+
+    -- Hide all existing icons first
+    for _, icon in pairs(buffIcons) do
+        icon:Hide()
+    end
+
+    -- Check if we have any active buffs
+    local hasActiveBuffs = false
+    for _ in pairs(activeBuffs) do
+        hasActiveBuffs = true
+        break
+    end
+
+    if not hasActiveBuffs then
+        buffIconsFrame:Hide()
+        return
+    end
+
+    -- Show frame and create/update icons
+    buffIconsFrame:Show()
+
+    local iconSize = HunterRangedSpeedDB.buffIconSize or 30
+    local iconSpacing = 4
+    local iconIndex = 0
+
+    for buffId, _ in pairs(activeBuffs) do
+        -- Get or create icon frame
+        if not buffIcons[buffId] then
+            buffIcons[buffId] = CreateFrame("Frame", nil, buffIconsFrame)
+            buffIcons[buffId]:SetSize(iconSize, iconSize)
+
+            -- Icon texture
+            buffIcons[buffId].texture = buffIcons[buffId]:CreateTexture(nil, "ARTWORK")
+            buffIcons[buffId].texture:SetAllPoints()
+            buffIcons[buffId].texture:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
+            -- Cooldown frame (for visual clock effect and timer numbers)
+            buffIcons[buffId].cooldown = CreateFrame("Cooldown", nil, buffIcons[buffId], "CooldownFrameTemplate")
+            buffIcons[buffId].cooldown:SetAllPoints()
+            buffIcons[buffId].cooldown:SetDrawEdge(false)
+            buffIcons[buffId].cooldown:SetDrawSwipe(true)
+            buffIcons[buffId].cooldown:SetSwipeColor(0, 0, 0, 0.7)
+            buffIcons[buffId].cooldown:SetReverse(true)
+        end
+
+        local icon = buffIcons[buffId]
+        icon:SetSize(iconSize, iconSize)
+        icon:ClearAllPoints()
+        icon:SetPoint("LEFT", buffIconsFrame, "LEFT", iconIndex * (iconSize + iconSpacing), 0)
+
+        -- Get buff info including duration and expiration time
+        for i = 1, 40 do
+            local name, iconTexture, count, debuffType, duration, expirationTime, source, isStealable, nameplateShowPersonal, spellId = UnitBuff("player", i)
+            if spellId == buffId then
+                icon.texture:SetTexture(iconTexture)
+
+                -- Set cooldown sweep effect
+                if duration and duration > 0 and expirationTime and expirationTime > 0 then
+                    icon.cooldown:SetCooldown(expirationTime - duration, duration)
+                    icon.expirationTime = expirationTime
+                    icon.duration = duration
+                else
+                    icon.cooldown:Clear()
+                    icon.expirationTime = nil
+                    icon.duration = nil
+                end
+
+                break
+            end
+        end
+
+        icon:Show()
+        iconIndex = iconIndex + 1
+    end
+
+    -- Adjust frame size based on number of icons
+    local frameWidth = iconIndex * (iconSize + iconSpacing) + iconSpacing
+    buffIconsFrame:SetSize(math.max(frameWidth, 50), iconSize + 10)
+
+    Debug("Updated buff icons display: " .. iconIndex .. " icons shown")
+end
+
+-- Show preview buff icons for configuration
+local function ShowBuffIconsPreview()
+    if not buffIconsFrame or not HunterRangedSpeedDB.showBuffIcons then
+        return
+    end
+
+    -- Hide all existing icons first
+    for _, icon in pairs(buffIcons) do
+        icon:Hide()
+    end
+
+    -- Show frame with preview icons
+    buffIconsFrame:Show()
+
+    local iconSize = HunterRangedSpeedDB.buffIconSize or 30
+    local iconSpacing = 4
+
+    -- Show preview icons for the first 3 tracked buffs
+    local previewBuffs = {3045, 2825, 20554} -- Rapid Fire, Bloodlust, Berserking
+    local previewIcons = {
+        [3045] = "Interface\\Icons\\Ability_Hunter_RunningShot",
+        [2825] = "Interface\\Icons\\Spell_Nature_BloodLust",
+        [20554] = "Interface\\Icons\\Racial_Troll_Berserking"
+    }
+
+    for i, buffId in ipairs(previewBuffs) do
+        local iconIndex = i - 1
+
+        -- Get or create icon frame
+        if not buffIcons[buffId] then
+            buffIcons[buffId] = CreateFrame("Frame", nil, buffIconsFrame)
+            buffIcons[buffId]:SetSize(iconSize, iconSize)
+
+            -- Icon texture
+            buffIcons[buffId].texture = buffIcons[buffId]:CreateTexture(nil, "ARTWORK")
+            buffIcons[buffId].texture:SetAllPoints()
+            buffIcons[buffId].texture:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
+            -- Cooldown frame (for visual clock effect and timer numbers)
+            buffIcons[buffId].cooldown = CreateFrame("Cooldown", nil, buffIcons[buffId], "CooldownFrameTemplate")
+            buffIcons[buffId].cooldown:SetAllPoints()
+            buffIcons[buffId].cooldown:SetDrawEdge(false)
+            buffIcons[buffId].cooldown:SetDrawSwipe(true)
+            buffIcons[buffId].cooldown:SetSwipeColor(0, 0, 0, 0.7)
+            buffIcons[buffId].cooldown:SetReverse(true)
+        end
+
+        local icon = buffIcons[buffId]
+        icon:SetSize(iconSize, iconSize)
+        icon:ClearAllPoints()
+        icon:SetPoint("LEFT", buffIconsFrame, "LEFT", iconIndex * (iconSize + iconSpacing), 0)
+
+        icon.texture:SetTexture(previewIcons[buffId])
+        icon.cooldown:Clear()
+        icon:Show()
+    end
+
+    -- Adjust frame size
+    local frameWidth = #previewBuffs * (iconSize + iconSpacing) + iconSpacing
+    buffIconsFrame:SetSize(math.max(frameWidth, 50), iconSize + 10)
+
+    Debug("Showing buff icons preview for configuration")
+end
+
+-- Hide preview buff icons
+local function HideBuffIconsPreview()
+    -- Update to show real buffs or hide if none active
+    UpdateBuffIcons()
+end
+
 -- Update the display frame with current speed and settings
 -- @param forceUpdate boolean Force update even if speed hasn't changed
 local function UpdateDisplay(forceUpdate)
@@ -212,7 +430,7 @@ local function CreateConfigFrame()
     end
     
     configFrame = CreateFrame("Frame", addonName .. "ConfigFrame", UIParent, "BackdropTemplate")
-    configFrame:SetSize(380, 360)
+    configFrame:SetSize(380, 480)
     configFrame:SetPoint("CENTER")
     configFrame:SetBackdrop({
         bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
@@ -378,9 +596,78 @@ local function CreateConfigFrame()
         end
     end)
 
+    -- Show Buff Icons Checkbox
+    configFrame.showBuffIconsCheck = CreateFrame("CheckButton", nil, configFrame, "UICheckButtonTemplate")
+    configFrame.showBuffIconsCheck:SetPoint("TOPLEFT", 40, -265)
+    configFrame.showBuffIconsCheck.text = configFrame.showBuffIconsCheck:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    configFrame.showBuffIconsCheck.text:SetPoint("LEFT", configFrame.showBuffIconsCheck, "RIGHT", 5, 0)
+    configFrame.showBuffIconsCheck.text:SetText(L["CONFIG_SHOW_BUFF_ICONS"])
+    configFrame.showBuffIconsCheck:SetScript("OnClick", function(self)
+        HunterRangedSpeedDB.showBuffIcons = self:GetChecked()
+        -- Update preview if config is open
+        if configFrame and configFrame:IsShown() then
+            if HunterRangedSpeedDB.showBuffIcons then
+                ShowBuffIconsPreview()
+            else
+                buffIconsFrame:Hide()
+            end
+        else
+            UpdateBuffIcons()
+        end
+    end)
+
+    -- Lock Buff Icons Position Checkbox
+    configFrame.lockBuffIconsCheck = CreateFrame("CheckButton", nil, configFrame, "UICheckButtonTemplate")
+    configFrame.lockBuffIconsCheck:SetPoint("TOPLEFT", 40, -295)
+    configFrame.lockBuffIconsCheck.text = configFrame.lockBuffIconsCheck:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    configFrame.lockBuffIconsCheck.text:SetPoint("LEFT", configFrame.lockBuffIconsCheck, "RIGHT", 5, 0)
+    configFrame.lockBuffIconsCheck.text:SetText(L["CONFIG_BUFF_ICONS_LOCK"])
+    configFrame.lockBuffIconsCheck:SetScript("OnClick", function(self)
+        HunterRangedSpeedDB.buffIconsLocked = self:GetChecked()
+        if buffIconsFrame then
+            if HunterRangedSpeedDB.buffIconsLocked then
+                buffIconsFrame:EnableMouse(false)
+            else
+                buffIconsFrame:EnableMouse(true)
+            end
+        end
+    end)
+
+    -- Buff Icon Size Slider (20-80 range)
+    configFrame.buffIconSizeSlider = CreateFrame("Slider", addonName .. "BuffIconSizeSlider", configFrame, "OptionsSliderTemplate")
+    configFrame.buffIconSizeSlider:SetPoint("TOPLEFT", 80, -335)
+    configFrame.buffIconSizeSlider:SetMinMaxValues(20, 80)
+    configFrame.buffIconSizeSlider:SetValue(HunterRangedSpeedDB.buffIconSize or 30)
+    configFrame.buffIconSizeSlider:SetValueStep(2)
+    configFrame.buffIconSizeSlider:SetObeyStepOnDrag(true)
+    configFrame.buffIconSizeSlider:SetWidth(220)
+
+    -- Visible slider track bar
+    configFrame.buffIconSizeSlider.track = configFrame.buffIconSizeSlider:CreateTexture(nil, "ARTWORK")
+    configFrame.buffIconSizeSlider.track:SetColorTexture(0.5, 0.5, 0.5, 1)
+    configFrame.buffIconSizeSlider.track:SetHeight(4)
+    configFrame.buffIconSizeSlider.track:SetPoint("LEFT", configFrame.buffIconSizeSlider, "LEFT", 3, 0)
+    configFrame.buffIconSizeSlider.track:SetPoint("RIGHT", configFrame.buffIconSizeSlider, "RIGHT", -3, 0)
+
+    _G[configFrame.buffIconSizeSlider:GetName() .. 'Low']:SetText('20')
+    _G[configFrame.buffIconSizeSlider:GetName() .. 'High']:SetText('80')
+    _G[configFrame.buffIconSizeSlider:GetName() .. 'Text']:SetText(L["CONFIG_BUFF_ICON_SIZE"] .. ": " .. (HunterRangedSpeedDB.buffIconSize or 30))
+
+    configFrame.buffIconSizeSlider:SetScript("OnValueChanged", function(self, value)
+        local val = math.floor(value + 0.5)
+        HunterRangedSpeedDB.buffIconSize = val
+        _G[self:GetName() .. 'Text']:SetText(L["CONFIG_BUFF_ICON_SIZE"] .. ": " .. val)
+        -- Update preview if config is open
+        if configFrame and configFrame:IsShown() then
+            ShowBuffIconsPreview()
+        else
+            UpdateBuffIcons()
+        end
+    end)
+
     -- Font Size Slider (16-40 range)
     configFrame.fontSizeSlider = CreateFrame("Slider", addonName .. "FontSizeSlider", configFrame, "OptionsSliderTemplate")
-    configFrame.fontSizeSlider:SetPoint("TOPLEFT", 80, -275)
+    configFrame.fontSizeSlider:SetPoint("TOPLEFT", 80, -385)
     configFrame.fontSizeSlider:SetMinMaxValues(16, 40)
     configFrame.fontSizeSlider:SetValue(HunterRangedSpeedDB.fontSize or 18)
     configFrame.fontSizeSlider:SetValueStep(1)
@@ -418,20 +705,30 @@ local function CreateConfigFrame()
         HunterRangedSpeedDB.transparentBg = defaults.transparentBg
         HunterRangedSpeedDB.fontSize = defaults.fontSize
         HunterRangedSpeedDB.debug = defaults.debug
+        HunterRangedSpeedDB.showBuffIcons = defaults.showBuffIcons
+        HunterRangedSpeedDB.buffIconSize = defaults.buffIconSize
+        HunterRangedSpeedDB.buffIconsLocked = defaults.buffIconsLocked
 
         configFrame.showLabelCheck:SetChecked(defaults.showLabel)
         configFrame.lockCheck:SetChecked(defaults.locked)
         configFrame.transparentCheck:SetChecked(defaults.transparentBg)
         configFrame.fontSizeSlider:SetValue(defaults.fontSize)
         configFrame.debugCheck:SetChecked(defaults.debug)
+        configFrame.showBuffIconsCheck:SetChecked(defaults.showBuffIcons)
+        configFrame.buffIconSizeSlider:SetValue(defaults.buffIconSize)
+        configFrame.lockBuffIconsCheck:SetChecked(defaults.buffIconsLocked)
 
         configFrame.bgColorButton:Show()
 
         if frame then
             frame:EnableMouse(not defaults.locked)
         end
+        if buffIconsFrame then
+            buffIconsFrame:EnableMouse(not defaults.buffIconsLocked)
+        end
 
         UpdateDisplay(true)
+        UpdateBuffIcons()
         Debug("Settings reset to defaults")
         print(addonName .. ": Settings reset to defaults")
     end)
@@ -443,6 +740,7 @@ local function CreateConfigFrame()
     configFrame.closeButton:SetText(L["CONFIG_CLOSE"])
     configFrame.closeButton:SetScript("OnClick", function()
         configFrame:Hide()
+        HideBuffIconsPreview()
     end)
     
     return configFrame
@@ -459,6 +757,9 @@ local function ShowConfig()
     configFrame.transparentCheck:SetChecked(HunterRangedSpeedDB.transparentBg)
     configFrame.debugCheck:SetChecked(HunterRangedSpeedDB.debug)
     configFrame.fontSizeSlider:SetValue(HunterRangedSpeedDB.fontSize or 18)
+    configFrame.showBuffIconsCheck:SetChecked(HunterRangedSpeedDB.showBuffIcons)
+    configFrame.buffIconSizeSlider:SetValue(HunterRangedSpeedDB.buffIconSize or 30)
+    configFrame.lockBuffIconsCheck:SetChecked(HunterRangedSpeedDB.buffIconsLocked)
 
     if HunterRangedSpeedDB.transparentBg then
         configFrame.bgColorButton:Hide()
@@ -467,6 +768,7 @@ local function ShowConfig()
     end
 
     configFrame:Show()
+    ShowBuffIconsPreview()
     Debug("Config window opened")
 end
 
@@ -593,11 +895,23 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         if HunterRangedSpeedDB.debug == nil then
             HunterRangedSpeedDB.debug = defaults.debug
         end
+        if HunterRangedSpeedDB.showBuffIcons == nil then
+            HunterRangedSpeedDB.showBuffIcons = defaults.showBuffIcons
+        end
+        if HunterRangedSpeedDB.buffIconSize == nil then
+            HunterRangedSpeedDB.buffIconSize = defaults.buffIconSize
+        end
+        if HunterRangedSpeedDB.buffIconsLocked == nil then
+            HunterRangedSpeedDB.buffIconsLocked = defaults.buffIconsLocked
+        end
 
         if IsPlayerHunter() then
             if not frame then
                 CreateDisplayFrame()
                 Debug("Display frame created")
+            end
+            if not buffIconsFrame then
+                CreateBuffIconsFrame()
             end
 
             print(addonName .. " " .. L["LOADED"])
@@ -621,6 +935,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
             local hasBuffChange = CheckBuffs()
             if hasBuffChange then
                 UpdateDisplay()
+                UpdateBuffIcons()
             end
         end
     end

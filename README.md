@@ -1,8 +1,8 @@
-# Hunter Ranged Speed
+# Hunter Ranged Speed for WoW TBC Classic Anniversary (PTR)
 
 **⚠️ Early Development** - This addon is in active development. Features and name may change.
 
-A minimalist addon for **WoW The Burning Crusade Classic Anniversary (PTR)** that displays your ranged weapon attack speed.
+A minimalist addon for **WoW The Burning Crusade Classic Anniversary (PTR)** that displays your ranged weapon attack speed for Hunters.
 
 ## Installation
 
@@ -46,7 +46,7 @@ Type `/hrs` to open the configuration menu.
 
 ## Requirements
 
-- WoW The Burning Crusade Classic Anniversary PTR (Interface 20505)
+- WoW The Burning Crusade Classic Anniversary PTR
 - Hunter class only
 
 ## Commands
@@ -78,6 +78,26 @@ When debug mode is enabled, the addon tracks and reports the following haste buf
 | 33807 | Abacus of Violent Odds | Trinket Proc         |
 | 34775 | Dragonspine Trophy | Trinket Proc         |
 | 28507 | Haste Potion | Consumable           |
+
+## Screenshots
+
+### Speedometer
+
+<p style="text-align:center;">
+  <img src="images/speed.png" alt="HUD mostrando velocidad" width="200" />
+</p>
+
+### Speedometer color picking
+
+<p style="text-align:center;">
+  <img src="images/speedometer-color.png" alt="HUD mostrando velocidad" width="500" />
+</p>
+
+### Options
+
+<p style="text-align:center;">
+  <img src="images/options.png" alt="Menú de configuración" width="500" />
+</p>
 
 ## Contributing
 

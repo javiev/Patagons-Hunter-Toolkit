@@ -1,18 +1,18 @@
-# Hunter Ranged Speed for WoW TBC Classic Anniversary (PTR)
+# Patagón's Hunter Toolkit for WoW TBC Classic Anniversary (PTR)
 
-**⚠️ Early Development** - This addon is in active development. Features and name may change.
+**⚠️ Early Development** - This addon is in active development.
 
-A minimalist addon for **WoW The Burning Crusade Classic Anniversary (PTR)** that displays your ranged weapon attack speed for Hunters.
+A minimalist addon for **WoW The Burning Crusade Classic Anniversary (PTR)** that displays ranged weapon attack speed and tracks active haste buffs with real-time duration timers for Hunters.
 
 ## Installation
 
 1. Download the addon
-2. Extract the `HunterRangedSpeed` folder to `World of Warcraft\_classic_era_ptr_\Interface\AddOns\`
+2. Extract the `PHT` folder to `World of Warcraft\_classic_era_ptr_\Interface\AddOns\`
 3. Restart WoW or type `/reload`
 
 ## Usage
 
-Type `/hrs` to open the configuration menu.
+Type `/pht` to open the configuration menu.
 
 ## Current Features
 
@@ -54,8 +54,7 @@ Type `/hrs` to open the configuration menu.
 
 ## Commands
 
-- `/hrs` - Open configuration
-- `/hunterrangedspeed` - Open configuration
+- `/pht` - Open configuration
 
 ## Notes
 
@@ -88,25 +87,25 @@ When debug mode is enabled, the addon tracks and reports the following haste buf
 ### Speedometer
 
 <p style="text-align:center;">
-  <img src="images/speed.png" alt="HUD mostrando velocidad" width="200" />
+  <img src="images/speed.png" alt="HUD speedometer" width="200" />
 </p>
 
 ### Speedometer color picking
 
 <p style="text-align:center;">
-  <img src="images/speedometer-color.png" alt="HUD mostrando velocidad" width="500" />
+  <img src="images/speedometer-color.png" alt="HUD speedometer color picking" width="500" />
 </p>
 
 ### Active Haste Buffs
 
 <p style="text-align:center;">
-  <img src="images/active-haste-buff.png" alt="HUD mostrando velocidad" width="400" />
+  <img src="images/active-haste-buff.png" alt="HUD active haste buffs" width="400" />
 </p>
 
 ### Options
 
 <p style="text-align:center;">
-  <img src="images/options.png" alt="Menú de configuración" width="500" />
+  <img src="images/options.png" alt="options menu" width="500" />
 </p>
 
 ## WoW Script API References

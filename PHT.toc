@@ -1,0 +1,8 @@
+## Interface: 20505
+## Title: Patagón's Hunter Toolkit
+## Notes: Displays ranged weapon attack speed and tracks active haste buffs with real-time duration timers for Hunters
+## Author: javiev/Patagón - Nightslayer
+## Version: 0.2.0
+## SavedVariables: PHT-DB
+
+PHT.lua

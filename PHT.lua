@@ -447,10 +447,22 @@ local function CreateConfigFrame()
     configFrame:SetScript("OnDragStop", configFrame.StopMovingOrSizing)
     configFrame:Hide()
 
-    -- Title
+    -- Allow closing with ESC key
+    table.insert(UISpecialFrames, addonName .. "ConfigFrame")
+
+    -- Title (created first so buttons can overlay it)
     configFrame.title = configFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    configFrame.title:SetPoint("TOP", 0, -20)
+    configFrame.title:SetPoint("TOP", 0, -15)
     configFrame.title:SetText(L["CONFIG_TITLE"])
+
+    -- Close button (X) in top right corner
+    configFrame.closeBtn = CreateFrame("Button", nil, configFrame, "UIPanelCloseButton")
+    configFrame.closeBtn:SetPoint("TOPRIGHT", -8, -8)
+    configFrame.closeBtn:SetScript("OnClick", function()
+        configFrame:Hide()
+        HideBuffIconsPreview()
+    end)
+
 
     -- Text Color Button
     configFrame.textColorButton = CreateFrame("Button", nil, configFrame, "UIPanelButtonTemplate")

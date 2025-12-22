@@ -12,6 +12,7 @@ local updateInterval = 0.5
 local timeSinceLastUpdate = 0
 local cachedSpeed = 0
 local activeBuffs = {}
+local db -- Reference to saved variables (PHT-DB)
 
 -- Default configuration values
 local defaults = {
@@ -45,8 +46,6 @@ local L = {
     CONFIG_TRANSPARENT = "Transparent background",
     CONFIG_FONT_SIZE = "Number Size",
     CONFIG_RESET = "Reset to Defaults",
-    CONFIG_CLOSE = "Close",
-    CONFIG_OPACITY = "Opacity",
     CONFIG_DEBUG = "Debug mode (shows addon messages)",
     CONFIG_SHOW_BUFF_ICONS = "Show buff icons",
     CONFIG_BUFF_ICON_SIZE = "Buff Icon Size",
@@ -56,7 +55,7 @@ local L = {
 -- Debug utility function
 -- @param message string The debug message to print
 local function Debug(message)
-    if HunterRangedSpeedDB and HunterRangedSpeedDB.debug then
+    if db and db.debug then
         print(addonName .. " [DEBUG]: " .. tostring(message))
     end
 end
@@ -155,20 +154,21 @@ local function CreateBuffIconsFrame()
     buffIconsFrame = CreateFrame("Frame", addonName .. "BuffIconsFrame", UIParent)
     buffIconsFrame:SetSize(200, 50)
     buffIconsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 100)
+    buffIconsFrame:SetFrameStrata("HIGH")
 
     -- Enable dragging
     buffIconsFrame:SetMovable(true)
-    buffIconsFrame:EnableMouse(not HunterRangedSpeedDB.buffIconsLocked)
+    buffIconsFrame:EnableMouse(not db.buffIconsLocked)
     buffIconsFrame:RegisterForDrag("LeftButton")
     buffIconsFrame:SetScript("OnDragStart", function(self)
-        if not HunterRangedSpeedDB.buffIconsLocked then
+        if not db.buffIconsLocked then
             self:StartMoving()
         end
     end)
     buffIconsFrame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
-        HunterRangedSpeedDB.buffIconsPosition = {
+        db.buffIconsPosition = {
             point = point,
             relativePoint = relativePoint,
             xOfs = xOfs,
@@ -177,14 +177,14 @@ local function CreateBuffIconsFrame()
     end)
 
     -- Restore saved position
-    if HunterRangedSpeedDB.buffIconsPosition then
+    if db.buffIconsPosition then
         buffIconsFrame:ClearAllPoints()
         buffIconsFrame:SetPoint(
-            HunterRangedSpeedDB.buffIconsPosition.point,
+            db.buffIconsPosition.point,
             UIParent,
-            HunterRangedSpeedDB.buffIconsPosition.relativePoint,
-            HunterRangedSpeedDB.buffIconsPosition.xOfs,
-            HunterRangedSpeedDB.buffIconsPosition.yOfs
+            db.buffIconsPosition.relativePoint,
+            db.buffIconsPosition.xOfs,
+            db.buffIconsPosition.yOfs
         )
     end
 
@@ -196,7 +196,7 @@ end
 
 -- Update buff icons display
 local function UpdateBuffIcons()
-    if not buffIconsFrame or not HunterRangedSpeedDB.showBuffIcons then
+    if not buffIconsFrame or not db.showBuffIcons then
         if buffIconsFrame then
             buffIconsFrame:Hide()
         end
@@ -223,7 +223,7 @@ local function UpdateBuffIcons()
     -- Show frame and create/update icons
     buffIconsFrame:Show()
 
-    local iconSize = HunterRangedSpeedDB.buffIconSize or 30
+    local iconSize = db.buffIconSize or 30
     local iconSpacing = 4
     local iconIndex = 0
 
@@ -286,7 +286,7 @@ end
 
 -- Show preview buff icons for configuration
 local function ShowBuffIconsPreview()
-    if not buffIconsFrame or not HunterRangedSpeedDB.showBuffIcons then
+    if not buffIconsFrame or not db.showBuffIcons then
         return
     end
 
@@ -298,7 +298,7 @@ local function ShowBuffIconsPreview()
     -- Show frame with preview icons
     buffIconsFrame:Show()
 
-    local iconSize = HunterRangedSpeedDB.buffIconSize or 30
+    local iconSize = db.buffIconSize or 30
     local iconSpacing = 4
 
     -- Show preview icons for the first 3 tracked buffs
@@ -362,22 +362,22 @@ local function UpdateDisplay(forceUpdate)
     end
 
     local speed, changed = GetRangedSpeed()
-    local config = HunterRangedSpeedDB
+    local config = db
 
     -- Only update if speed changed or forced update
     if not changed and not forceUpdate then
         return
     end
-    
+
     local labelFont = "Fonts\\FRIZQT__.TTF"
     local labelSize = 10
     local numberSize = config.fontSize or 18
-    
+
     if speed > 0 then
         frame.numberText:SetFont(labelFont, numberSize)
         frame.numberText:SetText(string.format("%.2f", speed))
         frame.numberText:Show()
-        
+
         if config.showLabel then
             frame.labelText:SetFont(labelFont, labelSize)
             frame.labelText:SetText(L["SPEED"])
@@ -392,7 +392,7 @@ local function UpdateDisplay(forceUpdate)
             frame.numberText:SetFont(labelFont, numberSize)
             frame.numberText:SetText("--")
             frame.numberText:Show()
-            
+
             frame.labelText:SetFont(labelFont, labelSize)
             frame.labelText:SetText(L["NO_RANGED"])
             frame.labelText:Show()
@@ -405,18 +405,18 @@ local function UpdateDisplay(forceUpdate)
             frame:SetHeight(numberSize + 16)
         end
     end
-    
+
     -- Auto-adjust frame width based on text content
     local textWidth = frame.numberText:GetStringWidth()
     frame:SetWidth(math.max(textWidth + 30, 70))
-    
+
     -- Apply background color or transparent
     if config.transparentBg then
         frame.bg:SetColorTexture(0, 0, 0, 0)
     else
         frame.bg:SetColorTexture(config.bgColor.r, config.bgColor.g, config.bgColor.b, config.bgColor.a)
     end
-    
+
     -- Apply text color
     frame.labelText:SetTextColor(config.textColor.r, config.textColor.g, config.textColor.b, config.textColor.a)
     frame.numberText:SetTextColor(config.textColor.r, config.textColor.g, config.textColor.b, config.textColor.a)
@@ -428,10 +428,12 @@ local function CreateConfigFrame()
     if configFrame then
         return configFrame
     end
-    
+
+    -- Create config panel as floating window
     configFrame = CreateFrame("Frame", addonName .. "ConfigFrame", UIParent, "BackdropTemplate")
     configFrame:SetSize(380, 480)
     configFrame:SetPoint("CENTER")
+    configFrame:SetFrameStrata("MEDIUM")
     configFrame:SetBackdrop({
         bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
         edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -444,19 +446,19 @@ local function CreateConfigFrame()
     configFrame:SetScript("OnDragStart", configFrame.StartMoving)
     configFrame:SetScript("OnDragStop", configFrame.StopMovingOrSizing)
     configFrame:Hide()
-    
+
     -- Title
     configFrame.title = configFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     configFrame.title:SetPoint("TOP", 0, -20)
     configFrame.title:SetText(L["CONFIG_TITLE"])
-    
+
     -- Text Color Button
     configFrame.textColorButton = CreateFrame("Button", nil, configFrame, "UIPanelButtonTemplate")
     configFrame.textColorButton:SetSize(200, 30)
     configFrame.textColorButton:SetPoint("TOP", 0, -55)
     configFrame.textColorButton:SetText(L["CONFIG_TEXT_COLOR"])
     configFrame.textColorButton:SetScript("OnClick", function()
-        local config = HunterRangedSpeedDB
+        local config = db
         ColorPickerFrame.func = function()
             local r, g, b = ColorPickerFrame:GetColorRGB()
             config.textColor.r = r
@@ -488,15 +490,15 @@ local function CreateConfigFrame()
         end
         ColorPickerFrame:Show()
     end)
-    
+
     -- Background Color Button
     configFrame.bgColorButton = CreateFrame("Button", nil, configFrame, "UIPanelButtonTemplate")
     configFrame.bgColorButton:SetSize(200, 30)
     configFrame.bgColorButton:SetPoint("TOP", 0, -95)
     configFrame.bgColorButton:SetText(L["CONFIG_BG_COLOR"])
     configFrame.bgColorButton:SetScript("OnClick", function()
-        local config = HunterRangedSpeedDB
-        
+        local config = db
+
         ColorPickerFrame.func = function()
             local r, g, b = ColorPickerFrame:GetColorRGB()
             config.bgColor.r = r
@@ -534,7 +536,7 @@ local function CreateConfigFrame()
         end
         ColorPickerFrame:Show()
     end)
-    
+
     -- Show Label Checkbox
     configFrame.showLabelCheck = CreateFrame("CheckButton", nil, configFrame, "UICheckButtonTemplate")
     configFrame.showLabelCheck:SetPoint("TOPLEFT", 40, -145)
@@ -542,10 +544,10 @@ local function CreateConfigFrame()
     configFrame.showLabelCheck.text:SetPoint("LEFT", configFrame.showLabelCheck, "RIGHT", 5, 0)
     configFrame.showLabelCheck.text:SetText(L["CONFIG_SHOW_LABEL"])
     configFrame.showLabelCheck:SetScript("OnClick", function(self)
-        HunterRangedSpeedDB.showLabel = self:GetChecked()
+        db.showLabel = self:GetChecked()
         UpdateDisplay(true)
     end)
-    
+
     -- Lock Position Checkbox
     configFrame.lockCheck = CreateFrame("CheckButton", nil, configFrame, "UICheckButtonTemplate")
     configFrame.lockCheck:SetPoint("TOPLEFT", 40, -175)
@@ -553,16 +555,16 @@ local function CreateConfigFrame()
     configFrame.lockCheck.text:SetPoint("LEFT", configFrame.lockCheck, "RIGHT", 5, 0)
     configFrame.lockCheck.text:SetText(L["CONFIG_LOCK"])
     configFrame.lockCheck:SetScript("OnClick", function(self)
-        HunterRangedSpeedDB.locked = self:GetChecked()
+        db.locked = self:GetChecked()
         if frame then
-            if HunterRangedSpeedDB.locked then
+            if db.locked then
                 frame:EnableMouse(false)
             else
                 frame:EnableMouse(true)
             end
         end
     end)
-    
+
     -- Transparent Background Checkbox
     configFrame.transparentCheck = CreateFrame("CheckButton", nil, configFrame, "UICheckButtonTemplate")
     configFrame.transparentCheck:SetPoint("TOPLEFT", 40, -205)
@@ -570,9 +572,9 @@ local function CreateConfigFrame()
     configFrame.transparentCheck.text:SetPoint("LEFT", configFrame.transparentCheck, "RIGHT", 5, 0)
     configFrame.transparentCheck.text:SetText(L["CONFIG_TRANSPARENT"])
     configFrame.transparentCheck:SetScript("OnClick", function(self)
-        HunterRangedSpeedDB.transparentBg = self:GetChecked()
+        db.transparentBg = self:GetChecked()
 
-        if HunterRangedSpeedDB.transparentBg then
+        if db.transparentBg then
             configFrame.bgColorButton:Hide()
         else
             configFrame.bgColorButton:Show()
@@ -588,8 +590,8 @@ local function CreateConfigFrame()
     configFrame.debugCheck.text:SetPoint("LEFT", configFrame.debugCheck, "RIGHT", 5, 0)
     configFrame.debugCheck.text:SetText(L["CONFIG_DEBUG"])
     configFrame.debugCheck:SetScript("OnClick", function(self)
-        HunterRangedSpeedDB.debug = self:GetChecked()
-        if HunterRangedSpeedDB.debug then
+        db.debug = self:GetChecked()
+        if db.debug then
             Debug("Debug mode enabled")
         else
             print(addonName .. " [DEBUG]: Debug mode disabled")
@@ -603,10 +605,10 @@ local function CreateConfigFrame()
     configFrame.showBuffIconsCheck.text:SetPoint("LEFT", configFrame.showBuffIconsCheck, "RIGHT", 5, 0)
     configFrame.showBuffIconsCheck.text:SetText(L["CONFIG_SHOW_BUFF_ICONS"])
     configFrame.showBuffIconsCheck:SetScript("OnClick", function(self)
-        HunterRangedSpeedDB.showBuffIcons = self:GetChecked()
+        db.showBuffIcons = self:GetChecked()
         -- Update preview if config is open
         if configFrame and configFrame:IsShown() then
-            if HunterRangedSpeedDB.showBuffIcons then
+            if db.showBuffIcons then
                 ShowBuffIconsPreview()
             else
                 buffIconsFrame:Hide()
@@ -623,9 +625,9 @@ local function CreateConfigFrame()
     configFrame.lockBuffIconsCheck.text:SetPoint("LEFT", configFrame.lockBuffIconsCheck, "RIGHT", 5, 0)
     configFrame.lockBuffIconsCheck.text:SetText(L["CONFIG_BUFF_ICONS_LOCK"])
     configFrame.lockBuffIconsCheck:SetScript("OnClick", function(self)
-        HunterRangedSpeedDB.buffIconsLocked = self:GetChecked()
+        db.buffIconsLocked = self:GetChecked()
         if buffIconsFrame then
-            if HunterRangedSpeedDB.buffIconsLocked then
+            if db.buffIconsLocked then
                 buffIconsFrame:EnableMouse(false)
             else
                 buffIconsFrame:EnableMouse(true)
@@ -637,7 +639,7 @@ local function CreateConfigFrame()
     configFrame.buffIconSizeSlider = CreateFrame("Slider", addonName .. "BuffIconSizeSlider", configFrame, "OptionsSliderTemplate")
     configFrame.buffIconSizeSlider:SetPoint("TOPLEFT", 80, -335)
     configFrame.buffIconSizeSlider:SetMinMaxValues(20, 80)
-    configFrame.buffIconSizeSlider:SetValue(HunterRangedSpeedDB.buffIconSize or 30)
+    configFrame.buffIconSizeSlider:SetValue(db.buffIconSize or 30)
     configFrame.buffIconSizeSlider:SetValueStep(2)
     configFrame.buffIconSizeSlider:SetObeyStepOnDrag(true)
     configFrame.buffIconSizeSlider:SetWidth(220)
@@ -651,11 +653,11 @@ local function CreateConfigFrame()
 
     _G[configFrame.buffIconSizeSlider:GetName() .. 'Low']:SetText('20')
     _G[configFrame.buffIconSizeSlider:GetName() .. 'High']:SetText('80')
-    _G[configFrame.buffIconSizeSlider:GetName() .. 'Text']:SetText(L["CONFIG_BUFF_ICON_SIZE"] .. ": " .. (HunterRangedSpeedDB.buffIconSize or 30))
+    _G[configFrame.buffIconSizeSlider:GetName() .. 'Text']:SetText(L["CONFIG_BUFF_ICON_SIZE"] .. ": " .. (db.buffIconSize or 30))
 
     configFrame.buffIconSizeSlider:SetScript("OnValueChanged", function(self, value)
         local val = math.floor(value + 0.5)
-        HunterRangedSpeedDB.buffIconSize = val
+        db.buffIconSize = val
         _G[self:GetName() .. 'Text']:SetText(L["CONFIG_BUFF_ICON_SIZE"] .. ": " .. val)
         -- Update preview if config is open
         if configFrame and configFrame:IsShown() then
@@ -669,45 +671,49 @@ local function CreateConfigFrame()
     configFrame.fontSizeSlider = CreateFrame("Slider", addonName .. "FontSizeSlider", configFrame, "OptionsSliderTemplate")
     configFrame.fontSizeSlider:SetPoint("TOPLEFT", 80, -385)
     configFrame.fontSizeSlider:SetMinMaxValues(16, 40)
-    configFrame.fontSizeSlider:SetValue(HunterRangedSpeedDB.fontSize or 18)
+    configFrame.fontSizeSlider:SetValue(db.fontSize or 18)
     configFrame.fontSizeSlider:SetValueStep(1)
     configFrame.fontSizeSlider:SetObeyStepOnDrag(true)
     configFrame.fontSizeSlider:SetWidth(220)
-    
+
     -- Visible slider track bar
     configFrame.fontSizeSlider.track = configFrame.fontSizeSlider:CreateTexture(nil, "ARTWORK")
     configFrame.fontSizeSlider.track:SetColorTexture(0.5, 0.5, 0.5, 1)
     configFrame.fontSizeSlider.track:SetHeight(4)
     configFrame.fontSizeSlider.track:SetPoint("LEFT", configFrame.fontSizeSlider, "LEFT", 3, 0)
     configFrame.fontSizeSlider.track:SetPoint("RIGHT", configFrame.fontSizeSlider, "RIGHT", -3, 0)
-    
+
     _G[configFrame.fontSizeSlider:GetName() .. 'Low']:SetText('16')
     _G[configFrame.fontSizeSlider:GetName() .. 'High']:SetText('40')
-    _G[configFrame.fontSizeSlider:GetName() .. 'Text']:SetText(L["CONFIG_FONT_SIZE"] .. ": " .. (HunterRangedSpeedDB.fontSize or 18))
-    
+    _G[configFrame.fontSizeSlider:GetName() .. 'Text']:SetText(L["CONFIG_FONT_SIZE"] .. ": " .. (db.fontSize or 18))
+
     configFrame.fontSizeSlider:SetScript("OnValueChanged", function(self, value)
         local val = math.floor(value + 0.5)
-        HunterRangedSpeedDB.fontSize = val
+        db.fontSize = val
         _G[self:GetName() .. 'Text']:SetText(L["CONFIG_FONT_SIZE"] .. ": " .. val)
         UpdateDisplay(true)
     end)
-    
+
     -- Reset Button
     configFrame.resetButton = CreateFrame("Button", nil, configFrame, "UIPanelButtonTemplate")
     configFrame.resetButton:SetSize(120, 25)
     configFrame.resetButton:SetPoint("BOTTOMLEFT", 30, 15)
     configFrame.resetButton:SetText(L["CONFIG_RESET"])
     configFrame.resetButton:SetScript("OnClick", function()
-        HunterRangedSpeedDB.bgColor = {r = defaults.bgColor.r, g = defaults.bgColor.g, b = defaults.bgColor.b, a = defaults.bgColor.a}
-        HunterRangedSpeedDB.textColor = {r = defaults.textColor.r, g = defaults.textColor.g, b = defaults.textColor.b, a = defaults.textColor.a}
-        HunterRangedSpeedDB.showLabel = defaults.showLabel
-        HunterRangedSpeedDB.locked = defaults.locked
-        HunterRangedSpeedDB.transparentBg = defaults.transparentBg
-        HunterRangedSpeedDB.fontSize = defaults.fontSize
-        HunterRangedSpeedDB.debug = defaults.debug
-        HunterRangedSpeedDB.showBuffIcons = defaults.showBuffIcons
-        HunterRangedSpeedDB.buffIconSize = defaults.buffIconSize
-        HunterRangedSpeedDB.buffIconsLocked = defaults.buffIconsLocked
+        db.bgColor = {r = defaults.bgColor.r, g = defaults.bgColor.g, b = defaults.bgColor.b, a = defaults.bgColor.a}
+        db.textColor = {r = defaults.textColor.r, g = defaults.textColor.g, b = defaults.textColor.b, a = defaults.textColor.a}
+        db.showLabel = defaults.showLabel
+        db.locked = defaults.locked
+        db.transparentBg = defaults.transparentBg
+        db.fontSize = defaults.fontSize
+        db.debug = defaults.debug
+        db.showBuffIcons = defaults.showBuffIcons
+        db.buffIconSize = defaults.buffIconSize
+        db.buffIconsLocked = defaults.buffIconsLocked
+
+        -- Reset positions to default (center of screen)
+        db.position = nil
+        db.buffIconsPosition = nil
 
         configFrame.showLabelCheck:SetChecked(defaults.showLabel)
         configFrame.lockCheck:SetChecked(defaults.locked)
@@ -720,11 +726,16 @@ local function CreateConfigFrame()
 
         configFrame.bgColorButton:Show()
 
+        -- Reset frame positions to default
         if frame then
             frame:EnableMouse(not defaults.locked)
+            frame:ClearAllPoints()
+            frame:SetPoint("CENTER", UIParent, "CENTER", 0, 200)
         end
         if buffIconsFrame then
             buffIconsFrame:EnableMouse(not defaults.buffIconsLocked)
+            buffIconsFrame:ClearAllPoints()
+            buffIconsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 100)
         end
 
         UpdateDisplay(true)
@@ -732,36 +743,37 @@ local function CreateConfigFrame()
         Debug("Settings reset to defaults")
         print(addonName .. ": Settings reset to defaults")
     end)
-    
+
     -- Close Button
     configFrame.closeButton = CreateFrame("Button", nil, configFrame, "UIPanelButtonTemplate")
     configFrame.closeButton:SetSize(120, 25)
     configFrame.closeButton:SetPoint("BOTTOMRIGHT", -30, 15)
-    configFrame.closeButton:SetText(L["CONFIG_CLOSE"])
+    configFrame.closeButton:SetText("Close")
     configFrame.closeButton:SetScript("OnClick", function()
         configFrame:Hide()
         HideBuffIconsPreview()
     end)
-    
+
     return configFrame
 end
 
--- Show the configuration frame and update UI states
+-- Show the configuration window
 local function ShowConfig()
     if not configFrame then
         CreateConfigFrame()
     end
 
-    configFrame.showLabelCheck:SetChecked(HunterRangedSpeedDB.showLabel)
-    configFrame.lockCheck:SetChecked(HunterRangedSpeedDB.locked)
-    configFrame.transparentCheck:SetChecked(HunterRangedSpeedDB.transparentBg)
-    configFrame.debugCheck:SetChecked(HunterRangedSpeedDB.debug)
-    configFrame.fontSizeSlider:SetValue(HunterRangedSpeedDB.fontSize or 18)
-    configFrame.showBuffIconsCheck:SetChecked(HunterRangedSpeedDB.showBuffIcons)
-    configFrame.buffIconSizeSlider:SetValue(HunterRangedSpeedDB.buffIconSize or 30)
-    configFrame.lockBuffIconsCheck:SetChecked(HunterRangedSpeedDB.buffIconsLocked)
+    -- Update UI values
+    configFrame.showLabelCheck:SetChecked(db.showLabel)
+    configFrame.lockCheck:SetChecked(db.locked)
+    configFrame.transparentCheck:SetChecked(db.transparentBg)
+    configFrame.debugCheck:SetChecked(db.debug)
+    configFrame.fontSizeSlider:SetValue(db.fontSize or 18)
+    configFrame.showBuffIconsCheck:SetChecked(db.showBuffIcons)
+    configFrame.buffIconSizeSlider:SetValue(db.buffIconSize or 30)
+    configFrame.lockBuffIconsCheck:SetChecked(db.buffIconsLocked)
 
-    if HunterRangedSpeedDB.transparentBg then
+    if db.transparentBg then
         configFrame.bgColorButton:Hide()
     else
         configFrame.bgColorButton:Show()
@@ -778,60 +790,61 @@ local function CreateDisplayFrame()
     frame = CreateFrame("Frame", addonName .. "Frame", UIParent)
     frame:SetSize(80, 40)
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 200)
-    
+    frame:SetFrameStrata("HIGH")
+
     -- Enable dragging
     frame:SetMovable(true)
-    frame:EnableMouse(not HunterRangedSpeedDB.locked)
+    frame:EnableMouse(not db.locked)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", function(self)
-        if not HunterRangedSpeedDB.locked then
+        if not db.locked then
             self:StartMoving()
         end
     end)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
-        HunterRangedSpeedDB.position = {
+        db.position = {
             point = point,
             relativePoint = relativePoint,
             xOfs = xOfs,
             yOfs = yOfs
         }
     end)
-    
+
     -- Background texture
     frame.bg = frame:CreateTexture(nil, "BACKGROUND")
-    local r = HunterRangedSpeedDB.bgColor.r or 0
-    local g = HunterRangedSpeedDB.bgColor.g or 0
-    local b = HunterRangedSpeedDB.bgColor.b or 0
-    local a = HunterRangedSpeedDB.bgColor.a or 0.7
+    local r = db.bgColor.r or 0
+    local g = db.bgColor.g or 0
+    local b = db.bgColor.b or 0
+    local a = db.bgColor.a or 0.7
     frame.bg:SetColorTexture(r, g, b, a)
     frame.bg:SetAllPoints(true)
-    
+
     -- Number text (displays speed value)
     frame.numberText = frame:CreateFontString(nil, "OVERLAY")
     frame.numberText:SetFont("Fonts\\FRIZQT__.TTF", 18)
     frame.numberText:SetPoint("TOP", frame, "TOP", 0, -8)
     frame.numberText:SetJustifyH("CENTER")
-    
+
     -- Label text (displays "Speed" below number)
     frame.labelText = frame:CreateFontString(nil, "OVERLAY")
     frame.labelText:SetFont("Fonts\\FRIZQT__.TTF", 10)
     frame.labelText:SetPoint("TOP", frame.numberText, "BOTTOM", 0, -4)
     frame.labelText:SetJustifyH("CENTER")
-    
+
     -- Restore saved position
-    if HunterRangedSpeedDB.position then
+    if db.position then
         frame:ClearAllPoints()
         frame:SetPoint(
-            HunterRangedSpeedDB.position.point,
+            db.position.point,
             UIParent,
-            HunterRangedSpeedDB.position.relativePoint,
-            HunterRangedSpeedDB.position.xOfs,
-            HunterRangedSpeedDB.position.yOfs
+            db.position.relativePoint,
+            db.position.xOfs,
+            db.position.yOfs
         )
     end
-    
+
     -- Update speed display periodically as fallback
     -- Most updates are triggered by events (UNIT_AURA, PLAYER_EQUIPMENT_CHANGED)
     frame:SetScript("OnUpdate", function(self, elapsed)
@@ -841,9 +854,9 @@ local function CreateDisplayFrame()
             timeSinceLastUpdate = 0
         end
     end)
-    
+
     UpdateDisplay()
-    
+
     return frame
 end
 
@@ -871,38 +884,40 @@ eventFrame:RegisterEvent("UNIT_AURA")
 
 eventFrame:SetScript("OnEvent", function(self, event, arg1)
     if event == "ADDON_LOADED" and arg1 == addonName then
-        HunterRangedSpeedDB = HunterRangedSpeedDB or {}
-        
+        -- Initialize reference to saved variables (PHT-DB from TOC)
+        _G["PHT-DB"] = _G["PHT-DB"] or {}
+        db = _G["PHT-DB"]
+
         -- Initialize saved variables with defaults
-        if not HunterRangedSpeedDB.bgColor then
-            HunterRangedSpeedDB.bgColor = {r = defaults.bgColor.r, g = defaults.bgColor.g, b = defaults.bgColor.b, a = defaults.bgColor.a}
+        if not db.bgColor then
+            db.bgColor = {r = defaults.bgColor.r, g = defaults.bgColor.g, b = defaults.bgColor.b, a = defaults.bgColor.a}
         end
-        if not HunterRangedSpeedDB.textColor then
-            HunterRangedSpeedDB.textColor = {r = defaults.textColor.r, g = defaults.textColor.g, b = defaults.textColor.b, a = defaults.textColor.a}
+        if not db.textColor then
+            db.textColor = {r = defaults.textColor.r, g = defaults.textColor.g, b = defaults.textColor.b, a = defaults.textColor.a}
         end
-        if HunterRangedSpeedDB.showLabel == nil then
-            HunterRangedSpeedDB.showLabel = defaults.showLabel
+        if db.showLabel == nil then
+            db.showLabel = defaults.showLabel
         end
-        if HunterRangedSpeedDB.locked == nil then
-            HunterRangedSpeedDB.locked = defaults.locked
+        if db.locked == nil then
+            db.locked = defaults.locked
         end
-        if HunterRangedSpeedDB.transparentBg == nil then
-            HunterRangedSpeedDB.transparentBg = defaults.transparentBg
+        if db.transparentBg == nil then
+            db.transparentBg = defaults.transparentBg
         end
-        if HunterRangedSpeedDB.fontSize == nil then
-            HunterRangedSpeedDB.fontSize = defaults.fontSize
+        if db.fontSize == nil then
+            db.fontSize = defaults.fontSize
         end
-        if HunterRangedSpeedDB.debug == nil then
-            HunterRangedSpeedDB.debug = defaults.debug
+        if db.debug == nil then
+            db.debug = defaults.debug
         end
-        if HunterRangedSpeedDB.showBuffIcons == nil then
-            HunterRangedSpeedDB.showBuffIcons = defaults.showBuffIcons
+        if db.showBuffIcons == nil then
+            db.showBuffIcons = defaults.showBuffIcons
         end
-        if HunterRangedSpeedDB.buffIconSize == nil then
-            HunterRangedSpeedDB.buffIconSize = defaults.buffIconSize
+        if db.buffIconSize == nil then
+            db.buffIconSize = defaults.buffIconSize
         end
-        if HunterRangedSpeedDB.buffIconsLocked == nil then
-            HunterRangedSpeedDB.buffIconsLocked = defaults.buffIconsLocked
+        if db.buffIconsLocked == nil then
+            db.buffIconsLocked = defaults.buffIconsLocked
         end
 
         if IsPlayerHunter() then
@@ -951,8 +966,8 @@ SlashCmdList["HUNTERRANGEDSPEED"] = function(msg)
 
     -- List all active buffs with their spell IDs (debug mode only)
     if msg == "buffs" then
-        if not HunterRangedSpeedDB.debug then
-            print(addonName .. ": This command only works with debug mode enabled. Enable it in /pht config.")
+        if not db.debug then
+            print(addonName .. ": This command only works with debug mode enabled. Enable it with /pht")
             return
         end
 
